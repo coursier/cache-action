@@ -43,6 +43,20 @@ export async function hashContent(
   return hasMatch ? result.digest('hex') : ''
 }
 
+// Whether a key returned by the cache service is the primary key of a cache. The cache
+// service matches keys case-insensitively, and may return them with another case (cache
+// service v1 and GHES return lowercased keys), so this is what @actions/cache does too.
+export function isExactKeyMatch(
+  primaryKey: string,
+  restoredKey: string
+): boolean {
+  return (
+    restoredKey.localeCompare(primaryKey, undefined, {
+      sensitivity: 'accent'
+    }) === 0
+  )
+}
+
 export interface KeyParts {
   job: string
   matrixHashedContent: string

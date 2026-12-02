@@ -3,7 +3,12 @@ import {mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import * as path from 'node:path'
 import {after, before, describe, it} from 'node:test'
-import {cacheKeys, hashContent, withLfLineEndings} from '../src/keys.ts'
+import {
+  cacheKeys,
+  hashContent,
+  isExactKeyMatch,
+  withLfLineEndings
+} from '../src/keys.ts'
 
 const noParts = {
   job: '',
@@ -138,5 +143,23 @@ describe('cacheKeys', () => {
         restoreKeys: ['sbt-ivy2-cache-linux-x64-']
       }
     )
+  })
+})
+
+describe('isExactKeyMatch', () => {
+  it('matches keys that only differ by case', () => {
+    assert.equal(
+      isExactKeyMatch('coursier-BuildLinux-abc', 'coursier-buildlinux-abc'),
+      true
+    )
+    assert.equal(
+      isExactKeyMatch('coursier-test-abc', 'coursier-test-abc'),
+      true
+    )
+  })
+
+  it('does not match other keys', () => {
+    assert.equal(isExactKeyMatch('coursier-test-abc', 'coursier-test-'), false)
+    assert.equal(isExactKeyMatch('coursier-test-abc', ''), false)
   })
 })

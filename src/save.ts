@@ -5,6 +5,7 @@ import * as core from '@actions/core'
 import * as glob from '@actions/glob'
 import {unlink} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
+import {isExactKeyMatch} from './keys.js'
 
 async function saveCache(id: string): Promise<void> {
   const upperId = id.toLocaleUpperCase('en-US')
@@ -26,7 +27,7 @@ async function saveCache(id: string): Promise<void> {
     core.info(`  ${cacheKey}`)
   }
 
-  if (cacheKey === primaryKey) {
+  if (isExactKeyMatch(primaryKey, cacheKey)) {
     core.info(`${id} cache hit, not saving cache.`)
     return
   }

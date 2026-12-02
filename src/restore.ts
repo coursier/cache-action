@@ -4,7 +4,7 @@ import * as glob from '@actions/glob'
 import {stat} from 'fs'
 import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {cacheKeys} from './keys.js'
+import {cacheKeys, isExactKeyMatch} from './keys.js'
 
 // This should catch some ETIMEDOUT errors seen in the restore cache step.
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
@@ -89,7 +89,7 @@ async function restoreCache(
     return
   }
 
-  if (restoreKey === key) {
+  if (isExactKeyMatch(key, restoreKey)) {
     core.setOutput(cacheHitId, 'true')
     core.info(`${id} cache hit.`)
     core.info(`${id} cache will not be saved in post run job.`)
