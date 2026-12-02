@@ -43,31 +43,50 @@ export function relativeToWorkspace(
   return undefined
 }
 
+function compareStrings(a: string, b: string): number {
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
+
+// Files in the workspace matching patterns, sorted by their path relative to the
+// workspace with '/' separators, so that their order doesn't depend on the order the
+// file system lists directories in, nor on the OS
+export async function globFiles(patterns: string[]): Promise<string[]> {
+  const nonEmptyPatterns = patterns.filter(Boolean)
+  if (nonEmptyPatterns.length === 0) return []
+  const workspace = await workspaceDirs()
+  const globber = await glob.create(nonEmptyPatterns.join('\n'))
+  const files: {file: string; sortKey: string}[] = []
+  for await (const file of globber.globGenerator()) {
+    const rel = relativeToWorkspace(workspace, file)
+    if (rel === undefined) {
+      core.debug(`Ignoring ${file}, which is not in the workspace`)
+      continue
+    }
+    if ((await stat(file)).isDirectory()) continue
+    files.push({file, sortKey: rel.split(path.sep).join('/')})
+  }
+  return files
+    .sort((a, b) => compareStrings(a.sortKey, b.sortKey))
+    .map(f => f.file)
+}
+
 // Same as glob.hashFiles, except that CRLF line endings are hashed as LF ones, so that
 // checking files out with or without converting line endings (core.autocrlf on Windows)
-// gives the same keys. Files with LF line endings get the same hash as with glob.hashFiles.
+// gives the same keys, and that files are hashed in the order of globFiles.
 // hashedContent, if non-empty, is hashed as if it were the content of an extra file, coming
 // after the matched ones.
 export async function hashContent(
   files: string[],
   hashedContent: string
 ): Promise<string> {
-  const workspace = await workspaceDirs()
   const result = createHash('sha256')
   let hasMatch = false
-  const patterns = files.filter(Boolean)
-  if (patterns.length > 0) {
-    const globber = await glob.create(patterns.join('\n'))
-    for await (const file of globber.globGenerator()) {
-      if (relativeToWorkspace(workspace, file) === undefined) {
-        core.debug(`Ignoring ${file}, which is not in the workspace`)
-        continue
-      }
-      if ((await stat(file)).isDirectory()) continue
-      const content = withLfLineEndings(await readFile(file))
-      result.update(createHash('sha256').update(content).digest())
-      hasMatch = true
-    }
+  for (const file of await globFiles(files)) {
+    const content = withLfLineEndings(await readFile(file))
+    result.update(createHash('sha256').update(content).digest())
+    hasMatch = true
   }
   if (hashedContent.length > 0) {
     const content = withLfLineEndings(Buffer.from(hashedContent))

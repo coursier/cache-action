@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import {after, before, describe, it} from 'node:test'
 import {
   cacheKeys,
+  globFiles,
   hashContent,
   isExactKeyMatch,
   relativeToWorkspace,
@@ -54,6 +55,10 @@ describe('hashContent', () => {
     await writeFile(path.join(workspace, 'crlf.sbt'), 'a\r\nb\r\n')
     await writeFile(path.join(workspace, 'other.sbt'), 'c\n')
     await writeFile(path.join(tmp, 'outside.sbt'), 'a\n')
+    await mkdir(path.join(workspace, 'project', 'b'), {recursive: true})
+    await writeFile(path.join(workspace, 'project', 'b', 'a.scala'), '1\n')
+    await writeFile(path.join(workspace, 'project', 'a.scala'), '2\n')
+    await writeFile(path.join(workspace, 'project', 'c.scala'), '3\n')
   })
 
   after(async () => {
@@ -102,6 +107,28 @@ describe('hashContent', () => {
     } finally {
       process.env['GITHUB_WORKSPACE'] = workspace
     }
+  })
+
+  it('sorts files by their path relative to the workspace', async () => {
+    const project = path.join(workspace, 'project')
+    assert.deepEqual(
+      await globFiles([
+        path.join(project, 'c.scala'),
+        path.join(project, 'b', '*.scala'),
+        path.join(project, 'a.scala')
+      ]),
+      [
+        path.join(project, 'a.scala'),
+        path.join(project, 'b', 'a.scala'),
+        path.join(project, 'c.scala')
+      ]
+    )
+  })
+
+  it('does not depend on the order of the patterns', async () => {
+    const a = path.join(workspace, 'lf.sbt')
+    const b = path.join(workspace, 'other.sbt')
+    assert.equal(await hashContent([a, b], ''), await hashContent([b, a], ''))
   })
 
   it('keeps hashing content the same way', async () => {
