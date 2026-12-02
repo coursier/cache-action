@@ -101,6 +101,25 @@ export async function globFiles(patterns: string[]): Promise<string[]> {
 // gives the same keys, and that files are hashed in the order of globFiles.
 // hashedContent, if non-empty, is hashed as if it were the content of an extra file, coming
 // after the matched ones.
+// Digests of the files hashed so far. Most files are hashed several times, for the
+// coursier cache key, and for the key of the sbt, mill or Ammonite cache. We assume they
+// don't change during a run of the action.
+const fileDigests = new Map<string, Promise<Buffer>>()
+
+async function computeFileDigest(file: string): Promise<Buffer> {
+  const content = withLfLineEndings(await readFile(file))
+  return createHash('sha256').update(content).digest()
+}
+
+async function fileDigest(file: string): Promise<Buffer> {
+  let digest = fileDigests.get(file)
+  if (!digest) {
+    digest = computeFileDigest(file)
+    fileDigests.set(file, digest)
+  }
+  return digest
+}
+
 export async function hashContent(
   files: string[],
   hashedContent: string
@@ -108,8 +127,7 @@ export async function hashContent(
   const result = createHash('sha256')
   let hasMatch = false
   for (const file of await globFiles(files)) {
-    const content = withLfLineEndings(await readFile(file))
-    result.update(createHash('sha256').update(content).digest())
+    result.update(await fileDigest(file))
     hasMatch = true
   }
   if (hashedContent.length > 0) {
