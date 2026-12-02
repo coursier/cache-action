@@ -111,7 +111,11 @@ async function restoreCache(
 
   if (!restoreKey) {
     core.setOutput(cacheHitId, 'false')
-    core.info(`${id} cache not found.`)
+    core.info(
+      cacheModeAllowsRead()
+        ? `${id} cache not found.`
+        : `${id} cache restore skipped (cache-mode doesn't permit reads).`
+    )
     core.info(saveMessage)
     return
   }
@@ -281,7 +285,7 @@ async function run(): Promise<void> {
   const cacheVersion = process.env['COURSIER_CACHE_ACTION_CACHE_VERSION'] ?? ''
   if (cacheVersion.length > 0) {
     core.info(
-      `Cache invalidation: COURSIER_CACHE_ACTION_CACHE_VERSION is set to '${cacheVersion}', appending to all cache keys.`
+      `Cache invalidation: COURSIER_CACHE_ACTION_CACHE_VERSION is set to '${cacheVersion}', taking it into account in all cache keys.`
     )
   }
 
