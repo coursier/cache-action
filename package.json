@@ -6,8 +6,8 @@
   "description": "GitHub action that saves and restores the coursier, sbt and mill caches of Scala builds (Ammonite support is deprecated)",
   "scripts": {
     "build": "ncc build src/restore.ts --source-map --minify --out dist/restore && ncc build src/save.ts --source-map --minify --out dist/save",
-    "format": "prettier --write **/*.ts",
-    "format-check": "prettier --check **/*.ts",
+    "format": "prettier --write '**/*.ts'",
+    "format-check": "prettier --check '**/*.ts'",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src/**/*.ts",
     "test": "node --test \"__tests__/*.test.ts\"",
