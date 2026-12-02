@@ -7,7 +7,7 @@ export default [
     ignores: ['dist/', 'lib/']
   },
   {
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.ts', '__tests__/**/*.ts'],
     plugins: {
       '@typescript-eslint': tsPlugin,
       '@stylistic/ts': stylisticTs
@@ -15,16 +15,12 @@ export default [
     languageOptions: {
       parser: tsParser,
       parserOptions: {
-        ecmaVersion: 9,
+        ecmaVersion: 'latest',
         sourceType: 'module',
-        project: './tsconfig.json'
+        // tsconfig.test.json for the tests, that tsconfig.json excludes
+        project: ['./tsconfig.json', './tsconfig.test.json']
       },
       globals: {
-        require: 'readonly',
-        module: 'readonly',
-        exports: 'readonly',
-        __dirname: 'readonly',
-        __filename: 'readonly',
         process: 'readonly',
         console: 'readonly',
         Buffer: 'readonly',
