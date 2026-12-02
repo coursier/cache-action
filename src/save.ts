@@ -7,7 +7,11 @@ import {unlink} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
 import {isExactKeyMatch} from './keys.js'
 
-async function saveCache(id: string): Promise<void> {
+// beforeSave is only run if the cache is actually saved
+async function saveCache(
+  id: string,
+  beforeSave?: () => Promise<void>
+): Promise<void> {
   const upperId = id.toLocaleUpperCase('en-US')
   const primaryKey = core.getState(`${upperId}_CACHE_KEY`)
 
@@ -42,6 +46,7 @@ async function saveCache(id: string): Promise<void> {
   // cache, so we don't let them prevent the other caches from being saved.
   try {
     core.info(`Saving ${id} cache`)
+    if (beforeSave) await beforeSave()
     await cache.saveCache(cachePaths, primaryKey)
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -75,8 +80,7 @@ process.on('uncaughtException', e => core.warning(e.message))
 async function run(): Promise<void> {
   setupCacheMode()
   await saveCache('coursier')
-  await cleanupSbtIvy2Cache()
-  await saveCache('sbt-ivy2-cache')
+  await saveCache('sbt-ivy2-cache', cleanupSbtIvy2Cache)
   await saveCache('mill')
   await saveCache('ammonite')
 }
