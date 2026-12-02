@@ -77,7 +77,7 @@ Files that sbt and Ivy re-generate on each run (`~/.ivy2/cache/**/ivydata-*.prop
 
 Cached when any of these mill files are found:
 - `build.mill`, `build.mill.yaml`, `build.mill.scala`
-- `mill-build/build.mill`, `mill-build/build.mill.yaml`
+- `mill-build/build.mill`, `mill-build/build.mill.yaml`, `mill-build/build.mill.scala`
 - `.mill-*` (like `.mill-version`)
 - `.config/mill-*` (like `.config/mill-version`)
 - `mill`, `mill.bat`, `millw` (mill launcher scripts)
@@ -85,8 +85,8 @@ Cached when any of these mill files are found:
 or when files matching [`extraMillFiles`](#extramillfiles) are found.
 
 Its key also takes into account the mill build definition files: `*.mill`, `*.mill.yaml`,
-`*.mill.scala`, `**/package.mill`, `**/package.mill.yaml`, `**/package.mill.scala`, and `*.sc`
-(for older mill versions).
+`*.mill.scala`, `**/package.mill`, `**/package.mill.yaml`, `**/package.mill.scala`, the
+meta-build sources (`mill-build/src/**/*.scala`), and `*.sc` (for older mill versions).
 
 ## How cache keys work
 

@@ -320,6 +320,7 @@ async function run(): Promise<void> {
     `${root}build.mill.scala`,
     `${root}mill-build/build.mill`,
     `${root}mill-build/build.mill.yaml`,
+    `${root}mill-build/build.mill.scala`,
     `${root}.mill-*`,
     `${root}.config/mill-*`,
     `${root}mill`,
@@ -332,7 +333,9 @@ async function run(): Promise<void> {
     `${root}*.mill.yaml`,
     `${root}**/package.mill`,
     `${root}**/package.mill.yaml`,
-    `${root}**/package.mill.scala`
+    `${root}**/package.mill.scala`,
+    // sources of the meta-build
+    `${root}mill-build/src/**/*.scala`
   ]
     .concat(millLegacyGlobs)
     .concat(millSpecificGlobs)
