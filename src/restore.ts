@@ -1,10 +1,14 @@
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
-import * as glob from '@actions/glob'
 import {stat} from 'fs'
 import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {cacheKeys, isExactKeyMatch} from './keys.js'
+import {
+  cacheKeys,
+  globFiles,
+  isExactKeyMatch,
+  withImplicitDescendants
+} from './keys.js'
 
 // This should catch some ETIMEDOUT errors seen in the restore cache step.
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
@@ -19,11 +23,6 @@ function getCachePath(): string {
     return '~\\AppData\\Local\\Coursier\\Cache\\v1'
   if (process.platform === 'darwin') return '~/Library/Caches/Coursier/v1'
   return '~/.cache/coursier/v1'
-}
-
-async function doGlob(globs: string[]): Promise<string[]> {
-  const globber = await glob.create(globs.join('\n'))
-  return globber.glob()
 }
 
 async function restoreCache(
@@ -216,7 +215,8 @@ function readExtraFiles(variableName: string): string[] {
       extraFiles = [extraFilesStr]
     }
   }
-  return extraFiles
+  // Users may pass directories, whose files we take into account then
+  return withImplicitDescendants(extraFiles)
 }
 
 function readExtraKeys(variableName: string): string {
@@ -251,7 +251,9 @@ async function run(): Promise<void> {
     const isFile = await isFilePromise
     if (isFile) {
       const content = (await readFile('.github/cs-cache-files')).toString()
-      extraFiles = extraFiles.concat(content.split(/\r?\n/))
+      extraFiles = extraFiles.concat(
+        withImplicitDescendants(content.split(/\r?\n/))
+      )
     }
   }
 
@@ -336,9 +338,9 @@ async function run(): Promise<void> {
   )
 
   const [hasSbtFiles, hasMillFiles, hasAmmoniteFiles] = await Promise.all([
-    doGlob(sbtGlobs).then(files => files.length > 0),
-    doGlob(millSpecificGlobs).then(files => files.length > 0),
-    doGlob(ammoniteGlobs).then(files => files.length > 0)
+    globFiles(sbtGlobs).then(files => files.length > 0),
+    globFiles(millSpecificGlobs).then(files => files.length > 0),
+    globFiles(ammoniteGlobs).then(files => files.length > 0)
   ])
 
   const coursierInputFiles = sbtGlobs

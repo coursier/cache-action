@@ -9,6 +9,7 @@ import {
   hashContent,
   isExactKeyMatch,
   relativeToWorkspace,
+  withImplicitDescendants,
   withLfLineEndings
 } from '../src/keys.ts'
 
@@ -59,6 +60,8 @@ describe('hashContent', () => {
     await writeFile(path.join(workspace, 'project', 'b', 'a.scala'), '1\n')
     await writeFile(path.join(workspace, 'project', 'a.scala'), '2\n')
     await writeFile(path.join(workspace, 'project', 'c.scala'), '3\n')
+    await mkdir(path.join(workspace, 'mill', 'src'), {recursive: true})
+    await writeFile(path.join(workspace, 'mill', 'src', 'Foo.scala'), '4\n')
   })
 
   after(async () => {
@@ -122,6 +125,18 @@ describe('hashContent', () => {
         path.join(project, 'b', 'a.scala'),
         path.join(project, 'c.scala')
       ]
+    )
+  })
+
+  it('does not match directories, nor the files under them', async () => {
+    assert.deepEqual(await globFiles([path.join(workspace, 'mill')]), [])
+    assert.deepEqual(await globFiles([path.join(workspace, 'mi*')]), [])
+  })
+
+  it('matches the files under directories with withImplicitDescendants', async () => {
+    assert.deepEqual(
+      await globFiles(withImplicitDescendants([path.join(workspace, 'mill')])),
+      [path.join(workspace, 'mill', 'src', 'Foo.scala')]
     )
   })
 
@@ -244,5 +259,27 @@ describe('relativeToWorkspace', () => {
       relativeToWorkspace([ws], path.resolve('/work', 'repo2', 'a')),
       undefined
     )
+  })
+})
+
+describe('withImplicitDescendants', () => {
+  it('adds a pattern for the files under the matched directories', () => {
+    assert.deepEqual(withImplicitDescendants(['dir', 'other/', '!dir/a']), [
+      'dir',
+      'dir/**',
+      'other/',
+      'other/**',
+      '!dir/a',
+      '!dir/a/**'
+    ])
+  })
+
+  it('leaves alone patterns already matching descendants, and comments', () => {
+    assert.deepEqual(withImplicitDescendants(['dir/**', '**', '# foo', '']), [
+      'dir/**',
+      '**',
+      '# foo',
+      ''
+    ])
   })
 })

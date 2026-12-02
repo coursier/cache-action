@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import * as glob from '@actions/glob'
 import {createHash} from 'crypto'
-import {readFile, realpath, stat} from 'fs/promises'
+import {readFile, realpath} from 'fs/promises'
 import * as path from 'path'
 
 export function withLfLineEndings(content: Buffer): Buffer {
@@ -49,14 +49,39 @@ function compareStrings(a: string, b: string): number {
   return 0
 }
 
-// Files in the workspace matching patterns, sorted by their path relative to the
+// @actions/glob matches directories, and the files under them, by default (it adds a
+// "<pattern>/**" pattern for each pattern). That's fine for the patterns of users, who may
+// pass directories, but not for ours: our "mill" pattern, for mill launchers, would match
+// a "mill" directory and all the files under it. So we turn that off, and add those
+// patterns ourselves to the patterns of users.
+const globOptions: glob.GlobOptions = {
+  implicitDescendants: false,
+  matchDirectories: false
+}
+
+// Adds to user patterns the patterns matching the files under the directories they match,
+// like @actions/glob does by default
+export function withImplicitDescendants(patterns: string[]): string[] {
+  return patterns.flatMap(pattern => {
+    const trimmed = pattern.trim()
+    if (
+      trimmed.length === 0 ||
+      trimmed.startsWith('#') ||
+      /(^|[\\/])\*\*$/.test(trimmed)
+    )
+      return [pattern]
+    return [pattern, `${trimmed.replace(/[\\/]+$/, '')}/**`]
+  })
+}
+
+// Files (not directories) in the workspace matching patterns, sorted by their path relative to the
 // workspace with '/' separators, so that their order doesn't depend on the order the
 // file system lists directories in, nor on the OS
 export async function globFiles(patterns: string[]): Promise<string[]> {
   const nonEmptyPatterns = patterns.filter(Boolean)
   if (nonEmptyPatterns.length === 0) return []
   const workspace = await workspaceDirs()
-  const globber = await glob.create(nonEmptyPatterns.join('\n'))
+  const globber = await glob.create(nonEmptyPatterns.join('\n'), globOptions)
   const files: {file: string; sortKey: string}[] = []
   for await (const file of globber.globGenerator()) {
     const rel = relativeToWorkspace(workspace, file)
@@ -64,7 +89,6 @@ export async function globFiles(patterns: string[]): Promise<string[]> {
       core.debug(`Ignoring ${file}, which is not in the workspace`)
       continue
     }
-    if ((await stat(file)).isDirectory()) continue
     files.push({file, sortKey: rel.split(path.sep).join('/')})
   }
   return files
