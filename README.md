@@ -42,9 +42,9 @@ No configuration is needed in most cases. The [inputs](#inputs) let you
 
 | Cache | Directories | Cached when | Output |
 |-------|-------------|-------------|--------|
-| [Coursier](#coursier-cache) | `~/.cache/coursier/v1` (Linux), `~/Library/Caches/Coursier/v1` (macOS), `~\AppData\Local\Coursier\Cache\v1` (Windows), or `COURSIER_CACHE` / [`path`](#path) if set | Always | `cache-hit-coursier` |
+| [Coursier](#coursier-cache) | `~/.cache/coursier/v1` (Linux, or `$XDG_CACHE_HOME/coursier/v1` if `XDG_CACHE_HOME` is set), `~/Library/Caches/Coursier/v1` (macOS), `~\AppData\Local\Coursier\Cache\v1` (Windows), or `COURSIER_CACHE` / [`path`](#path) if set | Always | `cache-hit-coursier` |
 | [sbt](#sbt-sbt-and-ivy2cache) | `~/.sbt`, `~/.ivy2/cache` | sbt build files are found | `cache-hit-sbt-ivy2-cache` |
-| [mill](#mill-cachemill) | `~/.cache/mill` | mill files are found | `cache-hit-mill` |
+| [mill](#mill-cachemill) | `~/.cache/mill` (or `$XDG_CACHE_HOME/mill` if `XDG_CACHE_HOME` is set, on Linux and macOS), and `~/.mill/download` on Windows | mill files are found | `cache-hit-mill` |
 
 Build files are looked for in the [`root`](#root) directory, which is the root of the repository
 by default.
@@ -74,6 +74,10 @@ Files that sbt and Ivy re-generate on each run (`~/.ivy2/cache/**/ivydata-*.prop
 `~/.sbt/**/*.lock`) are removed before saving the cache.
 
 ### mill: `~/.cache/mill`
+
+On Linux and macOS, `$XDG_CACHE_HOME/mill` is cached instead if `XDG_CACHE_HOME` is set, like the
+mill launcher script does. On Windows, `~/.mill/download`, where the `mill.bat` launcher downloads
+mill, is cached too.
 
 Cached when any of these mill files are found:
 - `build.mill`, `build.mill.yaml`, `build.mill.scala`

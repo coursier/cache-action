@@ -15,21 +15,11 @@ import {
   isExactKeyMatch,
   withImplicitDescendants
 } from './keys.js'
+import {defaultCoursierCachePath, millCachePaths} from './paths.js'
 
 // This should catch some ETIMEDOUT errors seen in the restore cache step.
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
 process.on('uncaughtException', e => core.info(`[warning] ${e.message}`))
-
-// The cache itself (v1), not the directory containing it, that also holds the archive
-// cache (arc, whose extracted archives can be extracted again from the archives in v1), and
-// the privileged archive cache (priv, which has files only root can read, and which tar fails
-// to save then)
-function getCachePath(): string {
-  if (process.platform === 'win32')
-    return '~\\AppData\\Local\\Coursier\\Cache\\v1'
-  if (process.platform === 'darwin') return '~/Library/Caches/Coursier/v1'
-  return '~/.cache/coursier/v1'
-}
 
 async function restoreCache(
   id: string,
@@ -130,7 +120,7 @@ async function restoreCoursierCache(
   } else if (process.env['COURSIER_CACHE']) {
     paths = [process.env['COURSIER_CACHE']]
   } else {
-    paths = [getCachePath()]
+    paths = [defaultCoursierCachePath(process.platform, process.env)]
   }
 
   await restoreCache(
@@ -181,7 +171,7 @@ async function restoreMillCache(
 ): Promise<void> {
   await restoreCache(
     'mill',
-    ['~/.cache/mill'],
+    millCachePaths(process.platform, process.env),
     inputFiles,
     job,
     extraSharedKey,
