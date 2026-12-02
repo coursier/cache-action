@@ -350,8 +350,11 @@ async function run(): Promise<void> {
     globFiles(ammoniteGlobs).then(files => files.length > 0)
   ])
 
+  // Without mill-specific files, the mill globs can only match *.sc files, that are
+  // Ammonite scripts then (ignored if ignoreAmmonite is set), and looking for
+  // **/package.mill* would walk the whole repository for nothing
   const coursierInputFiles = sbtGlobs
-    .concat(millGlobs)
+    .concat(hasMillFiles ? millGlobs : [])
     .concat(ignoreAmmonite ? [] : ammoniteGlobs)
     .concat(extraFiles)
 
