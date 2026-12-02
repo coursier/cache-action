@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import * as path from 'node:path'
 import {
   getBooleanInput,
+  matrixHashedContent,
   parseCsCacheFiles,
   parseFileList,
   readCsCacheFiles,
@@ -166,5 +167,19 @@ describe('resolveUserPath', () => {
   it('keeps absolute paths', () => {
     const abs = path.resolve('/tmp', 'cache')
     assert.equal(resolveUserPath(abs, home, cwd), abs)
+  })
+})
+
+describe('matrixHashedContent', () => {
+  it('is the matrix as is', () => {
+    assert.equal(
+      matrixHashedContent('{"os":"ubuntu-latest"}'),
+      '{"os":"ubuntu-latest"}'
+    )
+  })
+
+  it('is empty without matrix', () => {
+    for (const matrix of ['', 'null', 'undefined', '{}'])
+      assert.equal(matrixHashedContent(matrix), '')
   })
 })

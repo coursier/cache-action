@@ -76,3 +76,11 @@ export function resolveUserPath(
     return path.join(homeDir, userPath.slice(2))
   return path.resolve(cwd, userPath)
 }
+
+// Content hashed in the cache keys for the matrix input, empty if there's no matrix (the
+// default value of the input is the matrix of the job as JSON, that is 'null' when the job
+// has no matrix)
+export function matrixHashedContent(matrix: string): string {
+  if (matrix === 'null' || matrix === 'undefined' || matrix === '{}') return ''
+  return matrix
+}

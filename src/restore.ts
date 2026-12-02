@@ -8,6 +8,7 @@ import {
 } from './cacheMode.js'
 import {
   getBooleanInput,
+  matrixHashedContent,
   parseFileList,
   readCsCacheFiles,
   resolveUserPath,
@@ -306,15 +307,9 @@ async function run(): Promise<void> {
   const disableFallback = getBooleanInput('disableFallback', false)
 
   const job = ignoreJobAsPartCacheKey ? '' : readExtraKeys('job')
-  let matrix = readExtraKeys('matrix')
-  if (
-    matrix === 'null' ||
-    matrix === 'undefined' ||
-    matrix === '{}' ||
-    ignoreMatrixAsPartCacheKey
-  ) {
-    matrix = ''
-  }
+  const matrix = ignoreMatrixAsPartCacheKey
+    ? ''
+    : matrixHashedContent(readExtraKeys('matrix'))
 
   // '**' only matches nested directories as a path segment of its own: 'project/**.sbt'
   // would be the same as 'project/*.sbt'
