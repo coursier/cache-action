@@ -132,6 +132,17 @@ describe('cacheKeys', () => {
     ])
   })
 
+  it('leaves out the hash when no input file matches', async () => {
+    assert.deepEqual(
+      await cacheKeys('mill', {
+        ...noParts,
+        extraKey: 'foo',
+        inputFiles: [path.join(tmpdir(), 'cache-action-test-nope', '*.mill')]
+      }),
+      {key: 'mill-foo', restoreKeys: ['mill-']}
+    )
+  })
+
   it('leaves out the parts that are not set', async () => {
     assert.deepEqual(
       await cacheKeys('sbt-ivy2-cache-linux-x64', {

@@ -97,9 +97,10 @@ export async function cacheKeys(
     key = `${key}-${parts.extraKey}`
   }
 
-  if (parts.inputFiles.length > 0 || parts.extraHashedContent.length > 0) {
+  // Empty if no input file matched and there's no extra hashed content
+  const hash = await hashContent(parts.inputFiles, parts.extraHashedContent)
+  if (hash.length > 0) {
     restoreKeys.push(`${key}-`)
-    const hash = await hashContent(parts.inputFiles, parts.extraHashedContent)
     key = `${key}-${hash}`
   }
 
