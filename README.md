@@ -173,7 +173,9 @@ By default, the coursier cache is assumed to be at the location the `COURSIER_CA
 variable points to, if it is set when the action runs, else in the
 [default OS-dependent location](https://get-coursier.io/docs/cache.html#default-location).
 Set this input to override that. The action then also sets the `COURSIER_CACHE` environment
-variable for the subsequent steps, so that you don't have to set it yourself.
+variable for the subsequent steps, so that you don't have to set it yourself. It's set to an
+absolute path: a leading `~` is expanded to the home directory, and relative paths are relative
+to the repository root.
 
 ### `extraFiles`
 

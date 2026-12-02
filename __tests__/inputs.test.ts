@@ -8,6 +8,7 @@ import {
   parseCsCacheFiles,
   parseFileList,
   readCsCacheFiles,
+  resolveUserPath,
   rootPrefix
 } from '../src/inputs.ts'
 
@@ -135,5 +136,35 @@ describe('readCsCacheFiles', () => {
   it('is empty when there is no file', async () => {
     assert.deepEqual(await readCsCacheFiles(path.join(tmp, 'nope')), [])
     assert.deepEqual(await readCsCacheFiles(tmp), [])
+  })
+})
+
+describe('resolveUserPath', () => {
+  const home = path.resolve('/home', 'runner')
+  const cwd = path.resolve('/work', 'repo')
+
+  it('expands a leading ~', () => {
+    assert.equal(resolveUserPath('~', home, cwd), home)
+    assert.equal(
+      resolveUserPath('~/my-cache', home, cwd),
+      path.join(home, 'my-cache')
+    )
+    assert.equal(
+      resolveUserPath(`~${path.sep}a${path.sep}b`, home, cwd),
+      path.join(home, 'a', 'b')
+    )
+  })
+
+  it('resolves relative paths against the working directory', () => {
+    assert.equal(
+      resolveUserPath('.coursier-cache', home, cwd),
+      path.join(cwd, '.coursier-cache')
+    )
+    assert.equal(resolveUserPath('~foo', home, cwd), path.join(cwd, '~foo'))
+  })
+
+  it('keeps absolute paths', () => {
+    const abs = path.resolve('/tmp', 'cache')
+    assert.equal(resolveUserPath(abs, home, cwd), abs)
   })
 })

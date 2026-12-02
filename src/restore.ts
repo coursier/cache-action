@@ -1,10 +1,12 @@
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
+import * as os from 'os'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
 import {
   getBooleanInput,
   parseFileList,
   readCsCacheFiles,
+  resolveUserPath,
   rootPrefix
 } from './inputs.js'
 import {
@@ -118,8 +120,13 @@ async function restoreCoursierCache(
 
   const userSpecifiedCachePath = core.getInput('path')
   if (userSpecifiedCachePath) {
+    // Passed as is to @actions/cache, as the paths are part of the cache version
     paths = [userSpecifiedCachePath]
-    core.exportVariable('COURSIER_CACHE', userSpecifiedCachePath)
+    // Coursier doesn't expand '~', and subsequent steps may run in other directories
+    core.exportVariable(
+      'COURSIER_CACHE',
+      resolveUserPath(userSpecifiedCachePath, os.homedir(), process.cwd())
+    )
   } else if (process.env['COURSIER_CACHE']) {
     paths = [process.env['COURSIER_CACHE']]
   } else {

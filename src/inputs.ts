@@ -2,6 +2,7 @@
 
 import * as core from '@actions/core'
 import {readFile} from 'fs/promises'
+import * as path from 'path'
 
 // Prefix of the paths of the build files, from the root input: the root directory,
 // ending with a separator. An empty root (like an unset workflow variable passed as is)
@@ -60,4 +61,18 @@ export async function readCsCacheFiles(file: string): Promise<string[]> {
     throw err
   }
   return parseCsCacheFiles(content)
+}
+
+// Absolute path of a user path, expanding a leading '~' segment to the home directory,
+// and resolving relative paths against cwd, like @actions/cache does with the paths of
+// caches. Programs reading the paths from environment variables don't do that.
+export function resolveUserPath(
+  userPath: string,
+  homeDir: string,
+  cwd: string
+): string {
+  if (userPath === '~') return homeDir
+  if (userPath.startsWith('~/') || userPath.startsWith(`~${path.sep}`))
+    return path.join(homeDir, userPath.slice(2))
+  return path.resolve(cwd, userPath)
 }
