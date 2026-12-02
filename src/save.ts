@@ -7,16 +7,17 @@ import {unlink} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
 import {isExactKeyMatch} from './keys.js'
 
-// beforeSave is only run if the cache is actually saved
+// beforeSave is only run if the cache is actually saved.
+// Returns whether the cache was saved.
 async function saveCache(
   id: string,
   beforeSave?: () => Promise<void>
-): Promise<void> {
+): Promise<boolean> {
   const upperId = id.toLocaleUpperCase('en-US')
   const primaryKey = core.getState(`${upperId}_CACHE_KEY`)
 
   if (!primaryKey) {
-    return
+    return false
   }
 
   const cacheKey = core.getState(`${upperId}_CACHE_RESULT`)
@@ -33,26 +34,29 @@ async function saveCache(
 
   if (isExactKeyMatch(primaryKey, cacheKey)) {
     core.info(`${id} cache hit, not saving cache.`)
-    return
+    return false
   }
 
   if (!cacheModeAllowsWrite()) {
     core.info(`${id} cache-mode doesn't permit writes, not saving cache.`)
-    return
+    return false
   }
 
   // @actions/cache logs and swallows most errors itself (like failures to reserve a cache,
   // when another job is saving it). Others (invalid paths or key, …) only concern this
   // cache, so we don't let them prevent the other caches from being saved.
+  let saved = false
   try {
     core.info(`Saving ${id} cache`)
     if (beforeSave) await beforeSave()
-    await cache.saveCache(cachePaths, primaryKey)
+    // -1 if the cache wasn't saved, @actions/cache having logged why
+    saved = (await cache.saveCache(cachePaths, primaryKey)) !== -1
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     core.warning(`Failed to save the ${id} cache: ${msg}`)
   }
   core.info('  ')
+  return saved
 }
 
 async function deleteGlobMatches(pattern: string): Promise<void> {
@@ -77,17 +81,24 @@ async function cleanupSbtIvy2Cache(): Promise<void> {
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
 process.on('uncaughtException', e => core.warning(e.message))
 
-async function run(): Promise<void> {
+// Returns the ids of the saved caches
+async function run(): Promise<string[]> {
   setupCacheMode()
-  await saveCache('coursier')
-  await saveCache('sbt-ivy2-cache', cleanupSbtIvy2Cache)
-  await saveCache('mill')
-  await saveCache('ammonite')
+  const saved: string[] = []
+  if (await saveCache('coursier')) saved.push('coursier')
+  if (await saveCache('sbt-ivy2-cache', cleanupSbtIvy2Cache))
+    saved.push('sbt-ivy2-cache')
+  if (await saveCache('mill')) saved.push('mill')
+  if (await saveCache('ammonite')) saved.push('ammonite')
+  return saved
 }
 
 async function doRun(): Promise<void> {
   try {
-    await run()
+    const saved = await run()
+    core.info(
+      saved.length > 0 ? `Saved caches: ${saved.join(', ')}` : 'No cache saved'
+    )
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     core.warning(`Caught ${msg}, ignoring it`)
@@ -95,8 +106,8 @@ async function doRun(): Promise<void> {
 
   // Explicit termination to make sure we don't hang with some dangling promises.
   // Same as https://github.com/actions/cache/blob/0c45773b623bea8c8e75f6c82b208c3cf94ea4f9/src/saveImpl.ts#L116-L123
-  core.info('All caches saved')
-  process.exit(0)
+  // Waiting for stdout to be flushed first, so that no log is lost.
+  process.stdout.write('', () => process.exit(0))
 }
 
 doRun()

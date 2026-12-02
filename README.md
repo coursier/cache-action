@@ -436,6 +436,6 @@ steps:
       COURSIER_CACHE_ACTION_CACHE_VERSION: 1   # increment this value to invalidate the caches
 ```
 
-This is equivalent to passing the version as [`extraHashedContent`](#extrahashedcontent), but more
-convenient, as it can be set for the whole workflow (or even as a repository variable or secret)
+This has the same effect as changing [`extraHashedContent`](#extrahashedcontent) (the version is
+hashed along with it), but is more convenient, as it can be set for the whole workflow (or even as a repository variable or secret)
 without touching the individual steps.
