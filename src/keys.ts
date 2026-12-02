@@ -1,7 +1,8 @@
 import * as core from '@actions/core'
 import * as glob from '@actions/glob'
 import {createHash} from 'crypto'
-import {readFile, realpath} from 'fs/promises'
+import {createReadStream} from 'fs'
+import {realpath} from 'fs/promises'
 import * as path from 'path'
 
 export function withLfLineEndings(content: Buffer): Buffer {
@@ -106,9 +107,29 @@ export async function globFiles(patterns: string[]): Promise<string[]> {
 // don't change during a run of the action.
 const fileDigests = new Map<string, Promise<Buffer>>()
 
+const cr = Buffer.from('\r')
+
+// Digest of chunks, with their CRLF line endings converted to LF ones, like
+// withLfLineEndings does, but without having all the content in memory at once
+export async function lfDigest(
+  chunks: AsyncIterable<Buffer> | Iterable<Buffer>
+): Promise<Buffer> {
+  const hash = createHash('sha256')
+  // A CR ending a chunk, that may be followed by a LF at the beginning of the next one
+  let pendingCr = false
+  for await (const chunk of chunks) {
+    if (chunk.length === 0) continue
+    let content: Buffer = pendingCr ? Buffer.concat([cr, chunk]) : chunk
+    pendingCr = content[content.length - 1] === cr[0]
+    if (pendingCr) content = content.subarray(0, content.length - 1)
+    hash.update(withLfLineEndings(content))
+  }
+  if (pendingCr) hash.update(cr)
+  return hash.digest()
+}
+
 async function computeFileDigest(file: string): Promise<Buffer> {
-  const content = withLfLineEndings(await readFile(file))
-  return createHash('sha256').update(content).digest()
+  return lfDigest(createReadStream(file))
 }
 
 async function fileDigest(file: string): Promise<Buffer> {
