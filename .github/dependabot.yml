@@ -14,6 +14,10 @@ updates:
       # this rule once both tools support TS 7.1's API.
       - dependency-name: 'typescript'
         versions: ['>=7']
+      # The action runs on Node 24 (see action.yml), so that the types of later Node
+      # versions would let code using APIs Node 24 doesn't have type-check
+      - dependency-name: '@types/node'
+        versions: ['>=25']
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
