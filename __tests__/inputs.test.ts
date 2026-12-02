@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {describe, it} from 'node:test'
-import {parseFileList, rootPrefix} from '../src/inputs.ts'
+import {afterEach, describe, it} from 'node:test'
+import {getBooleanInput, parseFileList, rootPrefix} from '../src/inputs.ts'
 
 describe('rootPrefix', () => {
   it('adds a trailing separator', () => {
@@ -59,5 +59,35 @@ describe('parseFileList', () => {
       () => parseFileList('["a", null]', 'extraFiles'),
       /Invalid extraFiles input/
     )
+  })
+})
+
+describe('getBooleanInput', () => {
+  const name = 'read-cs-cache-files'
+  const envVar = 'INPUT_READ-CS-CACHE-FILES'
+
+  afterEach(() => {
+    delete process.env[envVar]
+  })
+
+  it('accepts YAML 1.2 booleans', () => {
+    for (const value of ['false', 'False', 'FALSE']) {
+      process.env[envVar] = value
+      assert.equal(getBooleanInput(name, true), false)
+    }
+    process.env[envVar] = 'True'
+    assert.equal(getBooleanInput(name, false), true)
+  })
+
+  it('gives the default value for empty values', () => {
+    process.env[envVar] = ''
+    assert.equal(getBooleanInput(name, true), true)
+    delete process.env[envVar]
+    assert.equal(getBooleanInput(name, false), false)
+  })
+
+  it('rejects other values', () => {
+    process.env[envVar] = 'flase'
+    assert.throws(() => getBooleanInput(name, true), TypeError)
   })
 })

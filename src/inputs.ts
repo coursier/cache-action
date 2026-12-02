@@ -1,5 +1,7 @@
 // Parsing of the inputs of the action
 
+import * as core from '@actions/core'
+
 // Prefix of the paths of the build files, from the root input: the root directory,
 // ending with a separator. An empty root (like an unset workflow variable passed as is)
 // is the repository root, not the file system one.
@@ -31,4 +33,11 @@ export function parseFileList(value: string, inputName: string): string[] {
   if (!Array.isArray(parsed) || !parsed.every(x => typeof x === 'string'))
     throw invalidFileList(inputName, `${value} is not an array of strings`)
   return parsed
+}
+
+// Same as core.getBooleanInput, except that an empty value (like an unset workflow
+// variable passed as is) gives the default value of the input, instead of an error
+export function getBooleanInput(name: string, defaultValue: boolean): boolean {
+  if (core.getInput(name).length === 0) return defaultValue
+  return core.getBooleanInput(name)
 }

@@ -3,7 +3,7 @@ import * as core from '@actions/core'
 import {stat} from 'fs'
 import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {parseFileList, rootPrefix} from './inputs.js'
+import {getBooleanInput, parseFileList, rootPrefix} from './inputs.js'
 import {
   cacheKeys,
   globFiles,
@@ -216,10 +216,6 @@ function readExtraKeys(variableName: string): string {
   return core.getInput(variableName)
 }
 
-function readExtraBoolean(variableName: string): boolean {
-  return core.getBooleanInput(variableName, {required: false})
-}
-
 async function run(): Promise<void> {
   const cacheMode = setupCacheMode()
   if (cacheMode.length > 0) {
@@ -230,7 +226,7 @@ async function run(): Promise<void> {
 
   let extraFiles = readExtraFiles('extraFiles')
 
-  if (core.getInput('read-cs-cache-files') !== 'false') {
+  if (getBooleanInput('read-cs-cache-files', true)) {
     const isFilePromise = new Promise<boolean>((resolve, reject) => {
       stat('.github/cs-cache-files', (err, stats) => {
         if (err && err.code === 'ENOENT') resolve(false)
@@ -275,10 +271,10 @@ async function run(): Promise<void> {
   const extraMillKey = readExtraKeys('extraMillKey')
   const extraAmmoniteKey = readExtraKeys('extraAmmoniteKey')
 
-  const ignoreJobAsPartCacheKey = readExtraBoolean('ignoreJob')
-  const ignoreMatrixAsPartCacheKey = readExtraBoolean('ignoreMatrix')
-  const ignoreAmmonite = readExtraBoolean('ignoreAmmonite')
-  const disableFallback = readExtraBoolean('disableFallback')
+  const ignoreJobAsPartCacheKey = getBooleanInput('ignoreJob', false)
+  const ignoreMatrixAsPartCacheKey = getBooleanInput('ignoreMatrix', false)
+  const ignoreAmmonite = getBooleanInput('ignoreAmmonite', false)
+  const disableFallback = getBooleanInput('disableFallback', false)
 
   const job = ignoreJobAsPartCacheKey ? '' : readExtraKeys('job')
   let matrix = readExtraKeys('matrix')
