@@ -1,6 +1,7 @@
 // Parsing of the inputs of the action
 
 import * as core from '@actions/core'
+import {readFile} from 'fs/promises'
 
 // Prefix of the paths of the build files, from the root input: the root directory,
 // ending with a separator. An empty root (like an unset workflow variable passed as is)
@@ -40,4 +41,23 @@ export function parseFileList(value: string, inputName: string): string[] {
 export function getBooleanInput(name: string, defaultValue: boolean): boolean {
   if (core.getInput(name).length === 0) return defaultValue
   return core.getBooleanInput(name)
+}
+
+// Paths or globs of a .github/cs-cache-files file, one per line
+export function parseCsCacheFiles(content: string): string[] {
+  // Drop the byte order mark some editors add at the beginning of UTF-8 files
+  return content.replace(/^\uFEFF/, '').split(/\r?\n/)
+}
+
+// Paths or globs listed in a .github/cs-cache-files file, if there is one
+export async function readCsCacheFiles(file: string): Promise<string[]> {
+  let content: string
+  try {
+    content = await readFile(file, 'utf8')
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'EISDIR' || code === 'ENOTDIR') return []
+    throw err
+  }
+  return parseCsCacheFiles(content)
 }

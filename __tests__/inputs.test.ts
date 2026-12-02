@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
-import {afterEach, describe, it} from 'node:test'
-import {getBooleanInput, parseFileList, rootPrefix} from '../src/inputs.ts'
+import {after, afterEach, before, describe, it} from 'node:test'
+import {mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import * as path from 'node:path'
+import {
+  getBooleanInput,
+  parseCsCacheFiles,
+  parseFileList,
+  readCsCacheFiles,
+  rootPrefix
+} from '../src/inputs.ts'
 
 describe('rootPrefix', () => {
   it('adds a trailing separator', () => {
@@ -89,5 +98,42 @@ describe('getBooleanInput', () => {
   it('rejects other values', () => {
     process.env[envVar] = 'flase'
     assert.throws(() => getBooleanInput(name, true), TypeError)
+  })
+})
+
+describe('parseCsCacheFiles', () => {
+  it('has one entry per line', () => {
+    assert.deepEqual(parseCsCacheFiles('a.json\r\nb/*.sh\n'), [
+      'a.json',
+      'b/*.sh',
+      ''
+    ])
+  })
+
+  it('drops the byte order mark', () => {
+    assert.deepEqual(parseCsCacheFiles('\uFEFFa.json'), ['a.json'])
+  })
+})
+
+describe('readCsCacheFiles', () => {
+  let tmp = ''
+
+  before(async () => {
+    tmp = await mkdtemp(path.join(tmpdir(), 'cache-action-test-'))
+  })
+
+  after(async () => {
+    await rm(tmp, {recursive: true, force: true})
+  })
+
+  it('reads the file entries', async () => {
+    const file = path.join(tmp, 'cs-cache-files')
+    await writeFile(file, 'a.json\nb/*.sh')
+    assert.deepEqual(await readCsCacheFiles(file), ['a.json', 'b/*.sh'])
+  })
+
+  it('is empty when there is no file', async () => {
+    assert.deepEqual(await readCsCacheFiles(path.join(tmp, 'nope')), [])
+    assert.deepEqual(await readCsCacheFiles(tmp), [])
   })
 })

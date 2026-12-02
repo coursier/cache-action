@@ -1,9 +1,12 @@
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
-import {stat} from 'fs'
-import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {getBooleanInput, parseFileList, rootPrefix} from './inputs.js'
+import {
+  getBooleanInput,
+  parseFileList,
+  readCsCacheFiles,
+  rootPrefix
+} from './inputs.js'
 import {
   cacheKeys,
   globFiles,
@@ -227,20 +230,8 @@ async function run(): Promise<void> {
   let extraFiles = readExtraFiles('extraFiles')
 
   if (getBooleanInput('read-cs-cache-files', true)) {
-    const isFilePromise = new Promise<boolean>((resolve, reject) => {
-      stat('.github/cs-cache-files', (err, stats) => {
-        if (err && err.code === 'ENOENT') resolve(false)
-        else if (err) reject(err)
-        else resolve(stats.isFile())
-      })
-    })
-    const isFile = await isFilePromise
-    if (isFile) {
-      const content = (await readFile('.github/cs-cache-files')).toString()
-      extraFiles = extraFiles.concat(
-        withImplicitDescendants(content.split(/\r?\n/))
-      )
-    }
+    const csCacheFiles = await readCsCacheFiles('.github/cs-cache-files')
+    extraFiles = extraFiles.concat(withImplicitDescendants(csCacheFiles))
   }
 
   const extraSbtFiles = readExtraFiles('extraSbtFiles')
