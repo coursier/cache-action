@@ -13,6 +13,7 @@ import {
   cacheKeys,
   globFiles,
   isExactKeyMatch,
+  keyValidationError,
   withImplicitDescendants
 } from './keys.js'
 import {defaultCoursierCachePath, millCachePaths} from './paths.js'
@@ -55,6 +56,17 @@ async function restoreCache(
   core.info(`  ${key}`)
   for (const restoreKey of restoreKeys) {
     core.info(`  ${restoreKey}`)
+  }
+
+  // Neither restore nor save caches with invalid keys (with commas from extraKey, say),
+  // which @actions/cache would reject
+  const keyError = [key, ...restoreKeys]
+    .map(keyValidationError)
+    .find(err => err !== undefined)
+  if (keyError) {
+    core.setOutput(cacheHitId, 'false')
+    core.warning(`Not restoring nor saving the ${id} cache: ${keyError}`)
+    return
   }
 
   core.saveState(`${upperId}_CACHE_PATHS`, JSON.stringify(paths))

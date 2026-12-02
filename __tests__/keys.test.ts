@@ -8,6 +8,7 @@ import {
   globFiles,
   hashContent,
   isExactKeyMatch,
+  keyValidationError,
   relativeToWorkspace,
   withImplicitDescendants,
   withLfLineEndings
@@ -281,5 +282,17 @@ describe('withImplicitDescendants', () => {
       '# foo',
       ''
     ])
+  })
+})
+
+describe('keyValidationError', () => {
+  it('accepts valid keys', () => {
+    assert.equal(keyValidationError('coursier-test-abc'), undefined)
+    assert.equal(keyValidationError('a'.repeat(512)), undefined)
+  })
+
+  it('rejects keys the cache service rejects', () => {
+    assert.match(keyValidationError('coursier-a,b') ?? '', /commas/)
+    assert.match(keyValidationError('a'.repeat(513)) ?? '', /512 characters/)
   })
 })

@@ -37,19 +37,15 @@ async function saveCache(id: string): Promise<void> {
     return
   }
 
-  // https://github.com/actions/cache/blob/9ab95382c899bf0953a0c6c1374373fc40456ffe/src/save.ts#L39-L49
+  // @actions/cache logs and swallows most errors itself (like failures to reserve a cache,
+  // when another job is saving it). Others (invalid paths or key, …) only concern this
+  // cache, so we don't let them prevent the other caches from being saved.
   try {
     core.info(`Saving ${id} cache`)
     await cache.saveCache(cachePaths, primaryKey)
   } catch (err: unknown) {
-    if (err instanceof cache.ValidationError) {
-      throw err
-    } else if (err instanceof cache.ReserveCacheError) {
-      core.info(err.message)
-    } else {
-      const msg = err instanceof Error ? err.message : String(err)
-      core.warning(msg)
-    }
+    const msg = err instanceof Error ? err.message : String(err)
+    core.warning(`Failed to save the ${id} cache: ${msg}`)
   }
   core.info('  ')
 }

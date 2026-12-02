@@ -134,6 +134,15 @@ export function isExactKeyMatch(
   )
 }
 
+// Why the cache service would reject a key, if it would. @actions/cache throws errors
+// for such keys, but only when it actually restores or saves caches (not when cache-mode
+// doesn't permit it).
+export function keyValidationError(key: string): string | undefined {
+  if (key.length > 512) return `cache key ${key} is longer than 512 characters`
+  if (key.includes(',')) return `cache key ${key} contains commas`
+  return undefined
+}
+
 export interface KeyParts {
   job: string
   matrixHashedContent: string
