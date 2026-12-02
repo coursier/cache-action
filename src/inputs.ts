@@ -7,3 +7,28 @@ export function rootPrefix(root: string): string {
   if (root.length === 0) return './'
   return /[\\/]$/.test(root) ? root : `${root}/`
 }
+
+function invalidFileList(inputName: string, details: string): Error {
+  return new Error(
+    `Invalid ${inputName} input, expected a path or glob, or a JSON array of paths or globs: ${details}`
+  )
+}
+
+// A file list input: either a single path or glob, or a JSON array of paths or globs.
+// Globs can start with '[' too (like '[ab].sbt'), so values are only parsed as JSON when
+// they also end with ']', and look like JSON (have quotes, or are an empty array).
+export function parseFileList(value: string, inputName: string): string[] {
+  if (value.length === 0) return []
+  if (!value.startsWith('[') || !value.endsWith(']')) return [value]
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch (err: unknown) {
+    if (!value.includes('"')) return [value]
+    const msg = err instanceof Error ? err.message : String(err)
+    throw invalidFileList(inputName, msg)
+  }
+  if (!Array.isArray(parsed) || !parsed.every(x => typeof x === 'string'))
+    throw invalidFileList(inputName, `${value} is not an array of strings`)
+  return parsed
+}

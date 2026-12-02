@@ -3,7 +3,7 @@ import * as core from '@actions/core'
 import {stat} from 'fs'
 import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {rootPrefix} from './inputs.js'
+import {parseFileList, rootPrefix} from './inputs.js'
 import {
   cacheKeys,
   globFiles,
@@ -207,15 +207,7 @@ async function restoreAmmoniteCache(
 }
 
 function readExtraFiles(variableName: string): string[] {
-  const extraFilesStr = core.getInput(variableName)
-  let extraFiles: string[] = []
-  if (extraFilesStr) {
-    if (extraFilesStr.startsWith('[')) {
-      extraFiles = JSON.parse(extraFilesStr) as string[]
-    } else {
-      extraFiles = [extraFilesStr]
-    }
-  }
+  const extraFiles = parseFileList(core.getInput(variableName), variableName)
   // Users may pass directories, whose files we take into account then
   return withImplicitDescendants(extraFiles)
 }
