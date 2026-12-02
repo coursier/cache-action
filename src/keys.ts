@@ -1,6 +1,7 @@
+import * as core from '@actions/core'
 import * as glob from '@actions/glob'
 import {createHash} from 'crypto'
-import {readFile, stat} from 'fs/promises'
+import {readFile, realpath, stat} from 'fs/promises'
 import * as path from 'path'
 
 export function withLfLineEndings(content: Buffer): Buffer {
@@ -12,6 +13,36 @@ export function withLfLineEndings(content: Buffer): Buffer {
   )
 }
 
+// The workspace directory, and its real path if it's different (if it goes through
+// symlinks, like the temporary directories of macOS do)
+async function workspaceDirs(): Promise<string[]> {
+  const workspace = path.resolve(
+    process.env['GITHUB_WORKSPACE'] || process.cwd()
+  )
+  const real = await realpath(workspace).catch(() => workspace)
+  return real === workspace ? [workspace] : [workspace, real]
+}
+
+// Path of file relative to the workspace, or undefined if file isn't in it.
+// path.relative takes care of trailing separators, and, on Windows, of '/' separators
+// and of differences in casing.
+export function relativeToWorkspace(
+  workspaceDirs: string[],
+  file: string
+): string | undefined {
+  for (const dir of workspaceDirs) {
+    const rel = path.relative(dir, file)
+    if (
+      rel.length > 0 &&
+      rel !== '..' &&
+      !rel.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(rel)
+    )
+      return rel
+  }
+  return undefined
+}
+
 // Same as glob.hashFiles, except that CRLF line endings are hashed as LF ones, so that
 // checking files out with or without converting line endings (core.autocrlf on Windows)
 // gives the same keys. Files with LF line endings get the same hash as with glob.hashFiles.
@@ -21,14 +52,17 @@ export async function hashContent(
   files: string[],
   hashedContent: string
 ): Promise<string> {
-  const workspace = process.env['GITHUB_WORKSPACE'] ?? process.cwd()
+  const workspace = await workspaceDirs()
   const result = createHash('sha256')
   let hasMatch = false
   const patterns = files.filter(Boolean)
   if (patterns.length > 0) {
     const globber = await glob.create(patterns.join('\n'))
     for await (const file of globber.globGenerator()) {
-      if (!file.startsWith(`${workspace}${path.sep}`)) continue
+      if (relativeToWorkspace(workspace, file) === undefined) {
+        core.debug(`Ignoring ${file}, which is not in the workspace`)
+        continue
+      }
       if ((await stat(file)).isDirectory()) continue
       const content = withLfLineEndings(await readFile(file))
       result.update(createHash('sha256').update(content).digest())

@@ -7,6 +7,7 @@ import {
   cacheKeys,
   hashContent,
   isExactKeyMatch,
+  relativeToWorkspace,
   withLfLineEndings
 } from '../src/keys.ts'
 
@@ -92,6 +93,17 @@ describe('hashContent', () => {
     assert.equal(await hashContent([path.join(tmp, 'outside.sbt')], ''), '')
   })
 
+  it('accepts a workspace path with a trailing separator', async () => {
+    const files = [path.join(workspace, 'lf.sbt')]
+    const expected = await hashContent(files, '')
+    process.env['GITHUB_WORKSPACE'] = `${workspace}${path.sep}`
+    try {
+      assert.equal(await hashContent(files, ''), expected)
+    } finally {
+      process.env['GITHUB_WORKSPACE'] = workspace
+    }
+  })
+
   it('keeps hashing content the same way', async () => {
     // Changing this hash changes the cache keys of all users
     assert.equal(
@@ -172,5 +184,38 @@ describe('isExactKeyMatch', () => {
   it('does not match other keys', () => {
     assert.equal(isExactKeyMatch('coursier-test-abc', 'coursier-test-'), false)
     assert.equal(isExactKeyMatch('coursier-test-abc', ''), false)
+  })
+})
+
+describe('relativeToWorkspace', () => {
+  const ws = path.resolve('/work', 'repo')
+
+  it('returns the path of files in the workspace relative to it', () => {
+    assert.equal(
+      relativeToWorkspace([ws], path.join(ws, 'project', 'a.sbt')),
+      path.join('project', 'a.sbt')
+    )
+    assert.equal(
+      relativeToWorkspace([`${ws}${path.sep}`], path.join(ws, 'a')),
+      'a'
+    )
+    assert.equal(relativeToWorkspace([ws], path.join(ws, '..a')), '..a')
+  })
+
+  it('tries each workspace directory', () => {
+    const other = path.resolve('/private', 'repo')
+    assert.equal(relativeToWorkspace([ws, other], path.join(other, 'a')), 'a')
+  })
+
+  it('rejects files outside of the workspace', () => {
+    assert.equal(relativeToWorkspace([ws], ws), undefined)
+    assert.equal(
+      relativeToWorkspace([ws], path.resolve('/work', 'a')),
+      undefined
+    )
+    assert.equal(
+      relativeToWorkspace([ws], path.resolve('/work', 'repo2', 'a')),
+      undefined
+    )
   })
 })
