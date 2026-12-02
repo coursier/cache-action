@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import * as path from 'node:path'
@@ -9,6 +10,7 @@ import {
   hashContent,
   isExactKeyMatch,
   keyValidationError,
+  lfDigest,
   relativeToWorkspace,
   withImplicitDescendants,
   withLfLineEndings
@@ -37,6 +39,35 @@ describe('withLfLineEndings', () => {
       withLfLineEndings(content),
       Buffer.from([0x61, 0x0d, 0x62, 0xe9, 0x0a, 0xff])
     )
+  })
+})
+
+describe('lfDigest', () => {
+  function digest(content: Buffer): Buffer {
+    return createHash('sha256').update(withLfLineEndings(content)).digest()
+  }
+
+  it('hashes chunks like withLfLineEndings does their concatenation', async () => {
+    const chunks = ['a\r', '\nb\r', '', '\r\n', 'c\r', 'd\r\n\r', '\r'].map(c =>
+      Buffer.from(c)
+    )
+    // all the ways to split the chunks above in two
+    for (let i = 0; i <= chunks.length; i++) {
+      const parts = [
+        Buffer.concat(chunks.slice(0, i)),
+        Buffer.concat(chunks.slice(i))
+      ]
+      assert.deepEqual(await lfDigest(parts), digest(Buffer.concat(chunks)))
+    }
+    assert.deepEqual(await lfDigest(chunks), digest(Buffer.concat(chunks)))
+  })
+
+  it('keeps a trailing CR', async () => {
+    assert.deepEqual(
+      await lfDigest([Buffer.from('a\r')]),
+      digest(Buffer.from('a\r'))
+    )
+    assert.deepEqual(await lfDigest([]), digest(Buffer.alloc(0)))
   })
 })
 
