@@ -64,8 +64,8 @@ as [`extraFiles`](#extrafiles).
 
 Cached when any of these sbt files are found:
 - `*.sbt`
-- `project/**.sbt`
-- `project/**.scala`
+- `project/**/*.sbt`
+- `project/**/*.scala` (except those under `target` directories)
 - `project/build.properties`
 
 or when files matching [`extraSbtFiles`](#extrasbtfiles) are found.
