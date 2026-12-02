@@ -48,7 +48,7 @@ async function saveCache(id: string): Promise<void> {
       core.info(err.message)
     } else {
       const msg = err instanceof Error ? err.message : String(err)
-      core.info(`[warning] ${msg}`)
+      core.warning(msg)
     }
   }
   core.info('  ')
@@ -74,7 +74,7 @@ async function cleanupSbtIvy2Cache(): Promise<void> {
 
 // This should catch some EBADF errors seen in the post cache step.
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
-process.on('uncaughtException', e => core.info(`[warning] ${e.message}`))
+process.on('uncaughtException', e => core.warning(e.message))
 
 async function run(): Promise<void> {
   setupCacheMode()
@@ -90,7 +90,7 @@ async function doRun(): Promise<void> {
     await run()
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    core.info(`[warning] Caught ${msg}, ignoring it`)
+    core.warning(`Caught ${msg}, ignoring it`)
   }
 
   // Explicit termination to make sure we don't hang with some dangling promises.
