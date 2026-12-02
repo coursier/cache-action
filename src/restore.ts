@@ -3,6 +3,7 @@ import * as core from '@actions/core'
 import {stat} from 'fs'
 import {readFile} from 'fs/promises'
 import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
+import {rootPrefix} from './inputs.js'
 import {
   cacheKeys,
   globFiles,
@@ -233,10 +234,7 @@ async function run(): Promise<void> {
     core.info(`Effective cache-mode: ${cacheMode}`)
   }
 
-  let root = core.getInput('root')
-  if (!root.endsWith('/')) {
-    root = `${root}/`
-  }
+  const root = rootPrefix(core.getInput('root'))
 
   let extraFiles = readExtraFiles('extraFiles')
 
