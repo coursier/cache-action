@@ -1,7 +1,11 @@
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
 import * as os from 'os'
-import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
+import {
+  cacheModeAllowsRead,
+  cacheModeAllowsWrite,
+  setupCacheMode
+} from './cacheMode.js'
 import {
   getBooleanInput,
   parseFileList,
@@ -22,6 +26,15 @@ import {defaultCoursierCachePath, millCachePaths} from './paths.js'
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
 process.on('uncaughtException', e => core.warning(e.message))
 
+// Why caches can be neither restored nor saved, if they can't. We don't compute their keys
+// then, which saves hashing the build files.
+function cachesUnavailableReason(): string | undefined {
+  if (!cacheModeAllowsRead() && !cacheModeAllowsWrite())
+    return "cache-mode doesn't permit reads nor writes"
+  if (!cache.isFeatureAvailable()) return 'the cache service is not available'
+  return undefined
+}
+
 async function restoreCache(
   id: string,
   paths: string[],
@@ -36,6 +49,13 @@ async function restoreCache(
 ): Promise<void> {
   const upperId = id.toLocaleUpperCase('en-US')
   const cacheHitId = `cache-hit-${id}`
+
+  const unavailableReason = cachesUnavailableReason()
+  if (unavailableReason) {
+    core.setOutput(cacheHitId, 'false')
+    core.info(`${id} cache not restored nor saved: ${unavailableReason}.`)
+    return
+  }
 
   // Unlike the coursier cache, whose path depends on the OS, and whose content
   // can be shared across CPU architectures, the other caches have the same paths
@@ -232,6 +252,11 @@ async function run(): Promise<void> {
   const cacheMode = setupCacheMode()
   if (cacheMode.length > 0) {
     core.info(`Effective cache-mode: ${cacheMode}`)
+  }
+  if (!cache.isFeatureAvailable()) {
+    core.warning(
+      'The cache service is not available, caches will not be restored nor saved.'
+    )
   }
 
   const root = rootPrefix(core.getInput('root'))

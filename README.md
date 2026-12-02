@@ -335,7 +335,8 @@ and `read` for low-trust ones (`pull_request_target`, `issue_comment`, `workflow
 
 When the mode doesn't permit an operation, the action logs a message and moves on, and the job doesn't fail.
 A skipped restore counts as a cache miss, so the `cache-hit-…` outputs are `false`. A skipped save just doesn't
-happen.
+happen. With `none`, the action doesn't even compute the cache keys. The same goes when the cache
+service isn't available (when running workflows locally with tools like `act`, say).
 
 For example, to have a job restore caches without ever saving them:
 

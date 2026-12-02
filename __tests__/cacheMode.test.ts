@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import {afterEach, beforeEach, describe, it} from 'node:test'
-import {cacheModeAllowsWrite, setupCacheMode} from '../src/cacheMode.ts'
+import {
+  cacheModeAllowsRead,
+  cacheModeAllowsWrite,
+  setupCacheMode
+} from '../src/cacheMode.ts'
 
 const envVars = ['INPUT_CACHEMODE', 'ACTIONS_CACHE_MODE']
 
@@ -33,6 +37,7 @@ describe('setupCacheMode', () => {
   it('is empty when neither the input nor the workflow set a mode', () => {
     setEnv('', '')
     assert.equal(setupCacheMode(), '')
+    assert.equal(cacheModeAllowsRead(), true)
     assert.equal(cacheModeAllowsWrite(), true)
   })
 
@@ -52,6 +57,10 @@ describe('setupCacheMode', () => {
       setEnv(input, workflow)
       assert.equal(setupCacheMode(), expected)
       assert.equal(process.env['ACTIONS_CACHE_MODE'], expected)
+      assert.equal(
+        cacheModeAllowsRead(),
+        expected === 'write' || expected === 'read'
+      )
       assert.equal(
         cacheModeAllowsWrite(),
         expected === 'write' || expected === 'write-only'
