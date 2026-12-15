@@ -4,6 +4,9 @@ name: Block mixed dist changes
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   dist-changes:
     runs-on: ubuntu-latest
@@ -13,8 +16,10 @@ jobs:
           fetch-depth: 0
       - name: Fail on mixed dist changes
         shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          base="origin/${{ github.base_ref }}...HEAD"
+          base="origin/${BASE_REF}...HEAD"
           dist_changed=$(git diff --name-only "$base" -- dist/)
           other_changed=$(git diff --name-only "$base" -- . ':(exclude)dist/')
           if [ -n "$dist_changed" ] && [ -n "$other_changed" ]; then

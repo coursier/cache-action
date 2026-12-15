@@ -8,6 +8,10 @@ concurrency:
   group: update-dist
   cancel-in-progress: false
 
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-dist:
     runs-on: ubuntu-latest
@@ -21,7 +25,6 @@ jobs:
         shell: bash -l {0}
         run: |
           npm ci
-          test "$OSTYPE" != "msys" || npm run format
           npm run all
 
       - name: Create Pull Request

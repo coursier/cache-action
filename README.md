@@ -42,9 +42,9 @@ No configuration is needed in most cases. The [inputs](#inputs) let you
 
 | Cache | Directories | Cached when | Output |
 |-------|-------------|-------------|--------|
-| [Coursier](#coursier-cache) | `~/.cache/coursier/v1` (Linux), `~/Library/Caches/Coursier/v1` (macOS), `~\AppData\Local\Coursier\Cache\v1` (Windows), or `COURSIER_CACHE` / [`path`](#path) if set | Always | `cache-hit-coursier` |
+| [Coursier](#coursier-cache) | `~/.cache/coursier/v1` (Linux, or `$XDG_CACHE_HOME/coursier/v1` if `XDG_CACHE_HOME` is set), `~/Library/Caches/Coursier/v1` (macOS), `~\AppData\Local\Coursier\Cache\v1` (Windows), or `COURSIER_CACHE` / [`path`](#path) if set | Always | `cache-hit-coursier` |
 | [sbt](#sbt-sbt-and-ivy2cache) | `~/.sbt`, `~/.ivy2/cache` | sbt build files are found | `cache-hit-sbt-ivy2-cache` |
-| [mill](#mill-cachemill) | `~/.cache/mill` | mill files are found | `cache-hit-mill` |
+| [mill](#mill-cachemill) | `~/.cache/mill` (or `$XDG_CACHE_HOME/mill` if `XDG_CACHE_HOME` is set, on Linux and macOS), and `~/.mill/download` on Windows | mill files are found | `cache-hit-mill` |
 
 Build files are looked for in the [`root`](#root) directory, which is the root of the repository
 by default.
@@ -64,8 +64,8 @@ as [`extraFiles`](#extrafiles).
 
 Cached when any of these sbt files are found:
 - `*.sbt`
-- `project/**.sbt`
-- `project/**.scala`
+- `project/**/*.sbt`
+- `project/**/*.scala` (except those under `target` directories)
 - `project/build.properties`
 
 or when files matching [`extraSbtFiles`](#extrasbtfiles) are found.
@@ -75,9 +75,13 @@ Files that sbt and Ivy re-generate on each run (`~/.ivy2/cache/**/ivydata-*.prop
 
 ### mill: `~/.cache/mill`
 
+On Linux and macOS, `$XDG_CACHE_HOME/mill` is cached instead if `XDG_CACHE_HOME` is set, like the
+mill launcher script does. On Windows, `~/.mill/download`, where the `mill.bat` launcher downloads
+mill, is cached too.
+
 Cached when any of these mill files are found:
 - `build.mill`, `build.mill.yaml`, `build.mill.scala`
-- `mill-build/build.mill`, `mill-build/build.mill.yaml`
+- `mill-build/build.mill`, `mill-build/build.mill.yaml`, `mill-build/build.mill.scala`
 - `.mill-*` (like `.mill-version`)
 - `.config/mill-*` (like `.config/mill-version`)
 - `mill`, `mill.bat`, `millw` (mill launcher scripts)
@@ -85,8 +89,8 @@ Cached when any of these mill files are found:
 or when files matching [`extraMillFiles`](#extramillfiles) are found.
 
 Its key also takes into account the mill build definition files: `*.mill`, `*.mill.yaml`,
-`*.mill.scala`, `**/package.mill`, `**/package.mill.yaml`, `**/package.mill.scala`, and `*.sc`
-(for older mill versions).
+`*.mill.scala`, `**/package.mill`, `**/package.mill.yaml`, `**/package.mill.scala`, the
+meta-build sources (`mill-build/src/**/*.scala`), and `*.sc` (for older mill versions).
 
 ## How cache keys work
 
@@ -173,7 +177,9 @@ By default, the coursier cache is assumed to be at the location the `COURSIER_CA
 variable points to, if it is set when the action runs, else in the
 [default OS-dependent location](https://get-coursier.io/docs/cache.html#default-location).
 Set this input to override that. The action then also sets the `COURSIER_CACHE` environment
-variable for the subsequent steps, so that you don't have to set it yourself.
+variable for the subsequent steps, so that you don't have to set it yourself. It's set to an
+absolute path: a leading `~` is expanded to the home directory, and relative paths are relative
+to the repository root.
 
 ### `extraFiles`
 
@@ -329,7 +335,8 @@ and `read` for low-trust ones (`pull_request_target`, `issue_comment`, `workflow
 
 When the mode doesn't permit an operation, the action logs a message and moves on, and the job doesn't fail.
 A skipped restore counts as a cache miss, so the `cache-hit-…` outputs are `false`. A skipped save just doesn't
-happen.
+happen. With `none`, the action doesn't even compute the cache keys. The same goes when the cache
+service isn't available (when running workflows locally with tools like `act`, say).
 
 For example, to have a job restore caches without ever saving them:
 
@@ -429,6 +436,6 @@ steps:
       COURSIER_CACHE_ACTION_CACHE_VERSION: 1   # increment this value to invalidate the caches
 ```
 
-This is equivalent to passing the version as [`extraHashedContent`](#extrahashedcontent), but more
-convenient, as it can be set for the whole workflow (or even as a repository variable or secret)
+This has the same effect as changing [`extraHashedContent`](#extrahashedcontent) (the version is
+hashed along with it), but is more convenient, as it can be set for the whole workflow (or even as a repository variable or secret)
 without touching the individual steps.

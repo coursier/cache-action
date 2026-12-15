@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -22,7 +25,6 @@ jobs:
         shell: bash -l {0}
         run: |
           npm ci
-          test "$OSTYPE" != "msys" || npm run format
           npm run all
 
       - uses: ./

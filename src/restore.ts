@@ -1,29 +1,39 @@
 import * as cache from '@actions/cache'
 import * as core from '@actions/core'
-import * as glob from '@actions/glob'
-import {stat} from 'fs'
-import {readFile} from 'fs/promises'
-import {cacheModeAllowsWrite, setupCacheMode} from './cacheMode.js'
-import {cacheKeys} from './keys.js'
+import * as os from 'os'
+import {
+  cacheModeAllowsRead,
+  cacheModeAllowsWrite,
+  setupCacheMode
+} from './cacheMode.js'
+import {
+  getBooleanInput,
+  matrixHashedContent,
+  parseFileList,
+  readCsCacheFiles,
+  resolveUserPath,
+  rootPrefix
+} from './inputs.js'
+import {
+  cacheKeys,
+  globFiles,
+  isExactKeyMatch,
+  keyValidationError,
+  withImplicitDescendants
+} from './keys.js'
+import {defaultCoursierCachePath, millCachePaths} from './paths.js'
 
 // This should catch some ETIMEDOUT errors seen in the restore cache step.
 // Same as https://github.com/actions/cache/blob/0638051e9af2c23d10bb70fa9beffcad6cff9ce3/src/save.ts#L10
-process.on('uncaughtException', e => core.info(`[warning] ${e.message}`))
+process.on('uncaughtException', e => core.warning(e.message))
 
-// The cache itself (v1), not the directory containing it, that also holds the archive
-// cache (arc, whose extracted archives can be extracted again from the archives in v1), and
-// the privileged archive cache (priv, which has files only root can read, and which tar fails
-// to save then)
-function getCachePath(): string {
-  if (process.platform === 'win32')
-    return '~\\AppData\\Local\\Coursier\\Cache\\v1'
-  if (process.platform === 'darwin') return '~/Library/Caches/Coursier/v1'
-  return '~/.cache/coursier/v1'
-}
-
-async function doGlob(globs: string[]): Promise<string[]> {
-  const globber = await glob.create(globs.join('\n'))
-  return globber.glob()
+// Why caches can be neither restored nor saved, if they can't. We don't compute their keys
+// then, which saves hashing the build files.
+function cachesUnavailableReason(): string | undefined {
+  if (!cacheModeAllowsRead() && !cacheModeAllowsWrite())
+    return "cache-mode doesn't permit reads nor writes"
+  if (!cache.isFeatureAvailable()) return 'the cache service is not available'
+  return undefined
 }
 
 async function restoreCache(
@@ -40,6 +50,13 @@ async function restoreCache(
 ): Promise<void> {
   const upperId = id.toLocaleUpperCase('en-US')
   const cacheHitId = `cache-hit-${id}`
+
+  const unavailableReason = cachesUnavailableReason()
+  if (unavailableReason) {
+    core.setOutput(cacheHitId, 'false')
+    core.info(`${id} cache not restored nor saved: ${unavailableReason}.`)
+    return
+  }
 
   // Unlike the coursier cache, whose path depends on the OS, and whose content
   // can be shared across CPU architectures, the other caches have the same paths
@@ -62,6 +79,17 @@ async function restoreCache(
     core.info(`  ${restoreKey}`)
   }
 
+  // Neither restore nor save caches with invalid keys (with commas from extraKey, say),
+  // which @actions/cache would reject
+  const keyError = [key, ...restoreKeys]
+    .map(keyValidationError)
+    .find(err => err !== undefined)
+  if (keyError) {
+    core.setOutput(cacheHitId, 'false')
+    core.warning(`Not restoring nor saving the ${id} cache: ${keyError}`)
+    return
+  }
+
   core.saveState(`${upperId}_CACHE_PATHS`, JSON.stringify(paths))
   core.saveState(`${upperId}_CACHE_KEY`, key)
 
@@ -75,7 +103,7 @@ async function restoreCache(
     )
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    core.info(`[warning] ${msg}`)
+    core.warning(msg)
   }
 
   const saveMessage = cacheModeAllowsWrite()
@@ -84,12 +112,16 @@ async function restoreCache(
 
   if (!restoreKey) {
     core.setOutput(cacheHitId, 'false')
-    core.info(`${id} cache not found.`)
+    core.info(
+      cacheModeAllowsRead()
+        ? `${id} cache not found.`
+        : `${id} cache restore skipped (cache-mode doesn't permit reads).`
+    )
     core.info(saveMessage)
     return
   }
 
-  if (restoreKey === key) {
+  if (isExactKeyMatch(key, restoreKey)) {
     core.setOutput(cacheHitId, 'true')
     core.info(`${id} cache hit.`)
     core.info(`${id} cache will not be saved in post run job.`)
@@ -115,12 +147,17 @@ async function restoreCoursierCache(
 
   const userSpecifiedCachePath = core.getInput('path')
   if (userSpecifiedCachePath) {
+    // Passed as is to @actions/cache, as the paths are part of the cache version
     paths = [userSpecifiedCachePath]
-    core.exportVariable('COURSIER_CACHE', userSpecifiedCachePath)
+    // Coursier doesn't expand '~', and subsequent steps may run in other directories
+    core.exportVariable(
+      'COURSIER_CACHE',
+      resolveUserPath(userSpecifiedCachePath, os.homedir(), process.cwd())
+    )
   } else if (process.env['COURSIER_CACHE']) {
     paths = [process.env['COURSIER_CACHE']]
   } else {
-    paths = [getCachePath()]
+    paths = [defaultCoursierCachePath(process.platform, process.env)]
   }
 
   await restoreCache(
@@ -171,7 +208,7 @@ async function restoreMillCache(
 ): Promise<void> {
   await restoreCache(
     'mill',
-    ['~/.cache/mill'],
+    millCachePaths(process.platform, process.env),
     inputFiles,
     job,
     extraSharedKey,
@@ -207,24 +244,13 @@ async function restoreAmmoniteCache(
 }
 
 function readExtraFiles(variableName: string): string[] {
-  const extraFilesStr = core.getInput(variableName)
-  let extraFiles: string[] = []
-  if (extraFilesStr) {
-    if (extraFilesStr.startsWith('[')) {
-      extraFiles = JSON.parse(extraFilesStr) as string[]
-    } else {
-      extraFiles = [extraFilesStr]
-    }
-  }
-  return extraFiles
+  const extraFiles = parseFileList(core.getInput(variableName), variableName)
+  // Users may pass directories, whose files we take into account then
+  return withImplicitDescendants(extraFiles)
 }
 
 function readExtraKeys(variableName: string): string {
   return core.getInput(variableName)
-}
-
-function readExtraBoolean(variableName: string): boolean {
-  return core.getBooleanInput(variableName, {required: false})
 }
 
 async function run(): Promise<void> {
@@ -232,27 +258,19 @@ async function run(): Promise<void> {
   if (cacheMode.length > 0) {
     core.info(`Effective cache-mode: ${cacheMode}`)
   }
-
-  let root = core.getInput('root')
-  if (!root.endsWith('/')) {
-    root = `${root}/`
+  if (!cache.isFeatureAvailable()) {
+    core.warning(
+      'The cache service is not available, caches will not be restored nor saved.'
+    )
   }
+
+  const root = rootPrefix(core.getInput('root'))
 
   let extraFiles = readExtraFiles('extraFiles')
 
-  if (core.getInput('read-cs-cache-files') !== 'false') {
-    const isFilePromise = new Promise<boolean>((resolve, reject) => {
-      stat('.github/cs-cache-files', (err, stats) => {
-        if (err && err.code === 'ENOENT') resolve(false)
-        else if (err) reject(err)
-        else resolve(stats.isFile())
-      })
-    })
-    const isFile = await isFilePromise
-    if (isFile) {
-      const content = (await readFile('.github/cs-cache-files')).toString()
-      extraFiles = extraFiles.concat(content.split(/\r?\n/))
-    }
+  if (getBooleanInput('read-cs-cache-files', true)) {
+    const csCacheFiles = await readCsCacheFiles('.github/cs-cache-files')
+    extraFiles = extraFiles.concat(withImplicitDescendants(csCacheFiles))
   }
 
   const extraSbtFiles = readExtraFiles('extraSbtFiles')
@@ -268,7 +286,7 @@ async function run(): Promise<void> {
   const cacheVersion = process.env['COURSIER_CACHE_ACTION_CACHE_VERSION'] ?? ''
   if (cacheVersion.length > 0) {
     core.info(
-      `Cache invalidation: COURSIER_CACHE_ACTION_CACHE_VERSION is set to '${cacheVersion}', appending to all cache keys.`
+      `Cache invalidation: COURSIER_CACHE_ACTION_CACHE_VERSION is set to '${cacheVersion}', taking it into account in all cache keys.`
     )
   }
 
@@ -283,27 +301,25 @@ async function run(): Promise<void> {
   const extraMillKey = readExtraKeys('extraMillKey')
   const extraAmmoniteKey = readExtraKeys('extraAmmoniteKey')
 
-  const ignoreJobAsPartCacheKey = readExtraBoolean('ignoreJob')
-  const ignoreMatrixAsPartCacheKey = readExtraBoolean('ignoreMatrix')
-  const ignoreAmmonite = readExtraBoolean('ignoreAmmonite')
-  const disableFallback = readExtraBoolean('disableFallback')
+  const ignoreJobAsPartCacheKey = getBooleanInput('ignoreJob', false)
+  const ignoreMatrixAsPartCacheKey = getBooleanInput('ignoreMatrix', false)
+  const ignoreAmmonite = getBooleanInput('ignoreAmmonite', false)
+  const disableFallback = getBooleanInput('disableFallback', false)
 
   const job = ignoreJobAsPartCacheKey ? '' : readExtraKeys('job')
-  let matrix = readExtraKeys('matrix')
-  if (
-    matrix === 'null' ||
-    matrix === 'undefined' ||
-    matrix === '{}' ||
-    ignoreMatrixAsPartCacheKey
-  ) {
-    matrix = ''
-  }
+  const matrix = ignoreMatrixAsPartCacheKey
+    ? ''
+    : matrixHashedContent(readExtraKeys('matrix'))
 
+  // '**' only matches nested directories as a path segment of its own: 'project/**.sbt'
+  // would be the same as 'project/*.sbt'
   const sbtGlobs = [
     `${root}*.sbt`,
-    `${root}project/**.sbt`,
+    `${root}project/**/*.sbt`,
     `${root}project/build.properties`,
-    `${root}project/**.scala`
+    `${root}project/**/*.scala`,
+    // sources generated by the build (by sbt-buildinfo, …)
+    `!${root}project/**/target/**`
   ].concat(extraSbtFiles)
 
   // Files whose presence uniquely identifies a Mill project
@@ -314,6 +330,7 @@ async function run(): Promise<void> {
     `${root}build.mill.scala`,
     `${root}mill-build/build.mill`,
     `${root}mill-build/build.mill.yaml`,
+    `${root}mill-build/build.mill.scala`,
     `${root}.mill-*`,
     `${root}.config/mill-*`,
     `${root}mill`,
@@ -326,7 +343,9 @@ async function run(): Promise<void> {
     `${root}*.mill.yaml`,
     `${root}**/package.mill`,
     `${root}**/package.mill.yaml`,
-    `${root}**/package.mill.scala`
+    `${root}**/package.mill.scala`,
+    // sources of the meta-build
+    `${root}mill-build/src/**/*.scala`
   ]
     .concat(millLegacyGlobs)
     .concat(millSpecificGlobs)
@@ -336,13 +355,16 @@ async function run(): Promise<void> {
   )
 
   const [hasSbtFiles, hasMillFiles, hasAmmoniteFiles] = await Promise.all([
-    doGlob(sbtGlobs).then(files => files.length > 0),
-    doGlob(millSpecificGlobs).then(files => files.length > 0),
-    doGlob(ammoniteGlobs).then(files => files.length > 0)
+    globFiles(sbtGlobs).then(files => files.length > 0),
+    globFiles(millSpecificGlobs).then(files => files.length > 0),
+    globFiles(ammoniteGlobs).then(files => files.length > 0)
   ])
 
+  // Without mill-specific files, the mill globs can only match *.sc files, that are
+  // Ammonite scripts then (ignored if ignoreAmmonite is set), and looking for
+  // **/package.mill* would walk the whole repository for nothing
   const coursierInputFiles = sbtGlobs
-    .concat(millGlobs)
+    .concat(hasMillFiles ? millGlobs : [])
     .concat(ignoreAmmonite ? [] : ammoniteGlobs)
     .concat(extraFiles)
 
