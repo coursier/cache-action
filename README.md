@@ -36,6 +36,7 @@ This action only handles caches: it doesn't install a JVM, sbt or mill itself.
 No configuration is needed in most cases. The [inputs](#inputs) let you
 - point the action to a build in a sub-directory ([`root`](#root)),
 - take more files or values into account in the cache keys ([`extraFiles`](#extrafiles), [`extraKey`](#extrakey), …),
+- share caches only within a group of builds ([`cacheNamespace`](#cachenamespace)),
 - restrict when caches are restored or saved ([`cacheMode`](#cachemode), [`disableFallback`](#disablefallback)).
 
 ## Cached directories
@@ -102,6 +103,10 @@ Each cache has its own key, made of the following parts, separated by `-`:
 6. a hash of the build files [listed above](#cached-directories), of [`extraFiles`](#extrafiles),
    and of [`extraHashedContent`](#extrahashedcontent).
 
+If you set [`cacheNamespace`](#cachenamespace), the action prefixes the key and every fallback
+key with `ns-<SHA-256 of the namespace>-`. This uses 68 of the
+[512 characters GitHub allows per key](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-action-usage).
+
 Parts that don't apply are left out. For example, the sbt cache of a `test` job with a matrix
 gets a key like
 ```text
@@ -148,6 +153,7 @@ All inputs are optional.
 | [`matrix`](#matrix) | `${{ toJson(matrix) }}` | Matrix values, hashed in the cache keys |
 | [`ignoreJob`](#ignorejob) | `false` | Leave the job name out of the cache keys |
 | [`ignoreMatrix`](#ignorematrix) | `false` | Leave the matrix values out of the cache keys |
+| [`cacheNamespace`](#cachenamespace) | | Restrict cache sharing, including fallback, to a namespace |
 | [`disableFallback`](#disablefallback) | `false` | Only restore caches whose key matches exactly |
 | [`cacheMode`](#cachemode) | | Restrict cache access for this step (`read`, `write`, `write-only`, `none`) |
 
@@ -261,6 +267,28 @@ Default: `false`
 
 Set to `true` to leave the matrix values out of the cache keys, so that the instances of a matrix
 job share their caches.
+
+### `cacheNamespace`
+
+Default: empty (keeps the existing keys)
+
+Use the same namespace for builds that should share caches. For example, if a maintenance
+branch uses different dependencies from the default branch, the following input groups
+each branch with the pull requests targeting it.
+
+```yaml
+with:
+  cacheNamespace: ${{ github.base_ref || github.ref_name }}
+```
+
+When the build files change, the action can still restore an older cache from the same
+namespace. A new namespace starts cold. Unlike [`extraKey`](#extrakey), the namespace stays
+on every fallback key. [`disableFallback`](#disablefallback) still disables fallback entirely.
+
+The namespace applies to all caches managed by this action.
+[GitHub's cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
+still apply. On tag pushes, `github.ref_name` is the tag name. Set the namespace to the
+default branch's namespace if tags should reuse its caches.
 
 ### `disableFallback`
 

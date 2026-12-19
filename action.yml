@@ -114,6 +114,13 @@ inputs:
       Set to 'true' to leave the matrix values out of the cache keys, so that the instances of a
       matrix job share their caches.
     default: 'false'
+  cacheNamespace:
+    required: false
+    description: >
+      Restrict cache saves and restores to this namespace. Fallback keys always
+      include the namespace, so a change to the build files can still reuse an
+      older cache in the same namespace. Leave empty to keep the default keys.
+    default: ''
   disableFallback:
     required: false
     description: >

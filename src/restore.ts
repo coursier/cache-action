@@ -47,6 +47,7 @@ async function restoreCache(
   const {key, restoreKeys} = await cacheKeys(
     platformSpecific ? `${id}-${process.platform}-${process.arch}` : id,
     {
+      cacheNamespace: core.getInput('cacheNamespace'),
       job,
       matrixHashedContent,
       extraSharedKey,
