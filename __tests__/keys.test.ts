@@ -97,6 +97,59 @@ describe('hashContent', () => {
 })
 
 describe('cacheKeys', () => {
+  it('keeps the existing keys when the namespace is empty', async () => {
+    const parts = {...noParts, job: 'test', extraHashedContent: 'build'}
+    assert.deepEqual(
+      await cacheKeys('coursier', {...parts, cacheNamespace: ''}),
+      await cacheKeys('coursier', parts)
+    )
+  })
+
+  it('keeps the namespace on the primary key and every fallback', async () => {
+    const parts = {
+      ...noParts,
+      job: 'test',
+      matrixHashedContent: '{"scala":"3"}',
+      extraSharedKey: 'shared',
+      extraKey: 'extra',
+      extraHashedContent: 'build'
+    }
+    const prefix = 'sbt-ivy2-cache-linux-x64'
+    const original = await cacheKeys(prefix, parts)
+    const namespace =
+      'ns-f379ccb92b9116442dc65bdc35648a85d3786b34779db7f704a901fa07b00cb6-'
+    assert.deepEqual(
+      await cacheKeys(prefix, {...parts, cacheNamespace: 'stable'}),
+      {
+        key: namespace + original.key,
+        restoreKeys: original.restoreKeys.map(key => namespace + key)
+      }
+    )
+  })
+
+  it('limits exact matches and fallback to the same namespace', async () => {
+    const keys = (cacheNamespace: string, build: string) =>
+      cacheKeys('coursier', {
+        ...noParts,
+        cacheNamespace,
+        extraHashedContent: build
+      })
+    const names = ['', 'stable', 'stable-coursier', 'Stable', 'release/3,0']
+    for (const from of names) {
+      const {key} = await keys(from, 'old')
+      assert.ok(!key.includes(','))
+      for (const to of names) {
+        assert.equal((await keys(to, 'old')).key === key, from === to)
+        const current = await keys(to, 'new')
+        assert.notEqual(current.key, key)
+        assert.equal(
+          current.restoreKeys.some(k => key.startsWith(k)),
+          from === to
+        )
+      }
+    }
+  })
+
   it('only has the prefix when no part is set', async () => {
     assert.deepEqual(await cacheKeys('mill', noParts), {
       key: 'mill',

@@ -50,16 +50,22 @@ export interface KeyParts {
   extraKey: string
   inputFiles: string[]
   extraHashedContent: string
+  cacheNamespace?: string
 }
 
-// Computes the key of a cache, and its restore keys, from the most specific to the least
-// specific one. Each part of the key that is set adds a restore key, made of the parts
-// before it.
+// Computes the key of a cache and its restore keys, from most to least specific.
+// Only the parts after the (optionally namespaced) prefix can be dropped.
 export async function cacheKeys(
   prefix: string,
   parts: KeyParts
 ): Promise<{key: string; restoreKeys: string[]}> {
   let key = prefix
+  if (parts.cacheNamespace) {
+    // Put the namespace first so the default restore keys can't match these caches.
+    // Hash it so even overlapping names have distinct, fixed-length prefixes.
+    const hash = createHash('sha256').update(parts.cacheNamespace).digest('hex')
+    key = `ns-${hash}-${prefix}`
+  }
   const restoreKeys: string[] = []
 
   if (parts.job.length > 0) {
